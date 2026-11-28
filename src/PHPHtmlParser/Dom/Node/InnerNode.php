@@ -151,27 +151,36 @@ abstract class InnerNode extends ArrayNode
             }
         }
 
-        $keys = \array_keys($this->children);
-
         $insert = [
             'node' => $child,
             'next' => $next,
             'prev' => $key,
         ];
 
-        $index = $key ? (int) (\array_search($key, $keys, true) + 1) : 0;
-        \array_splice($keys, $index, 0, (string) $child->id());
+        if ($before < 0) {
+            // Appending (the common case, e.g. while parsing a document): add
+            // the child directly. PHP arrays preserve insertion order, so this
+            // keeps the child list ordered while staying O(1). Rebuilding the
+            // whole list with array_splice()/array_combine() on every append is
+            // O(n) per call, i.e. O(n^2) to add n children to a single parent.
+            $this->children[$child->id()] = $insert;
+        } else {
+            // Inserting at a specific position: rebuild the ordered list.
+            $keys = \array_keys($this->children);
+            $index = $key ? (int) (\array_search($key, $keys, true) + 1) : 0;
+            \array_splice($keys, $index, 0, (string) $child->id());
 
-        $children = \array_values($this->children);
-        \array_splice($children, $index, 0, [$insert]);
+            $children = \array_values($this->children);
+            \array_splice($children, $index, 0, [$insert]);
 
-        // add the child
-        $combination = \array_combine($keys, $children);
-        if ($combination === false) {
-            // The number of elements for each array isn't equal or if the arrays are empty.
-            throw new LogicalException('array combine failed during add child method call.');
+            // add the child
+            $combination = \array_combine($keys, $children);
+            if ($combination === false) {
+                // The number of elements for each array isn't equal or if the arrays are empty.
+                throw new LogicalException('array combine failed during add child method call.');
+            }
+            $this->children = $combination;
         }
-        $this->children = $combination;
 
         // tell child I am the new parent
         $child->setParent($this);
